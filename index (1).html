@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173b32">
+<title>SMA Totana · Control de parches</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+:root{--green:#173b32;--green2:#245847;--bg:#f3f6f4;--ink:#17231f;--muted:#65736d;--line:#dce5df;--blue:#2878b8;--orange:#dc9226;--done:#248451}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:var(--green);color:white;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+header .brand{font-weight:750;font-size:17px;line-height:1.15}header small{display:block;font-weight:450;opacity:.82;font-size:12px;margin-top:3px}
+main{max-width:1300px;margin:auto;padding:12px;display:grid;grid-template-columns:minmax(0,1.55fr) minmax(310px,.85fr);gap:12px}
+.panel{background:white;border:1px solid var(--line);border-radius:13px;overflow:hidden;box-shadow:0 2px 8px #18372a0a}
+.maphead{padding:10px 13px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#map{height:min(68vh,720px);min-height:390px;width:100%;background:#e5e9e6}
+.mapnote{font-size:11px;color:var(--muted);padding:7px 12px;border-top:1px solid var(--line)}
+.crosshair{position:absolute;z-index:500;left:50%;top:50%;width:30px;height:30px;transform:translate(-50%,-50%);pointer-events:none}
+.crosshair:before,.crosshair:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000,0 0 2px #000}
+.crosshair:before{width:2px;height:30px;left:14px;top:0}.crosshair:after{height:2px;width:30px;top:14px;left:0}
+.mapwrap{position:relative}
+.side{display:flex;flex-direction:column;gap:12px}
+.section{padding:14px}.section h2{font-size:16px;margin:0 0 12px;color:var(--green)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:10px 8px;min-width:0}
+.stat b{font-size:19px;display:block;font-variant-numeric:tabular-nums}.stat span{font-size:11px;color:var(--muted);display:block;line-height:1.2;margin-top:3px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field{display:flex;flex-direction:column;gap:5px}.field.full{grid-column:1/-1}
+label{font-size:12px;font-weight:650;color:#42534b}
+input,select,textarea{width:100%;border:1px solid #cbd7d0;border-radius:8px;padding:10px;font:inherit;background:#fff;color:var(--ink);min-height:42px}
+input:focus,select:focus,textarea:focus{outline:2px solid #9cc9b3;border-color:var(--green2)}
+button{border:0;border-radius:9px;padding:10px 12px;font:650 13px system-ui;cursor:pointer;background:var(--green2);color:white;min-height:40px}
+button.secondary{background:#eaf1ed;color:var(--green)}button.danger{background:#a83b35}button:disabled{opacity:.5;cursor:not-allowed}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}
+.hint{font-size:11px;color:var(--muted);line-height:1.4;margin:8px 0 0}
+.storagebar{height:8px;background:#e8eeea;border-radius:20px;overflow:hidden;margin:8px 0}.storagebar>div{height:100%;width:0;background:#398a63}
+.storageinfo{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.recordlist{max-height:250px;overflow:auto;display:flex;flex-direction:column;gap:7px}
+.record{border:1px solid var(--line);border-radius:9px;padding:9px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.record strong{font-size:13px}.record small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.record button{min-height:32px;padding:6px 9px}
+.status{font-size:11px;font-weight:750;padding:4px 7px;border-radius:20px;white-space:nowrap}
+.s1{background:#e5f1fb;color:#1c6092}.s2{background:#fff0d9;color:#945b0b}.s3{background:#e1f3e8;color:#17663c}
+#message{font-size:12px;color:var(--green2);min-height:17px;margin-top:7px}
+footer{text-align:center;padding:12px;color:var(--muted);font-size:11px}
+.leaflet-control-attribution{font-size:9px!important}
+@media(max-width:850px){main{grid-template-columns:1fr;padding:8px}.side{display:contents}.mapPanel{order:0}.statsPanel{order:1}.formPanel{order:2}.listPanel{order:3}.storagePanel{order:4}#map{height:52vh;min-height:340px}}
+@media(max-width:420px){header{padding:11px 12px}main{gap:9px}.section{padding:12px}.stat{padding:8px 6px}.stat b{font-size:16px}form{gap:8px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">SMA TOTANA <small>Control y seguimiento de parches de asfalto</small></div>
+ <div style="font-size:11px;text-align:right;opacity:.9">GESTIÓN DE CAMPO</div>
+</header>
+<main>
+ <section class="panel mapPanel">
+  <div class="maphead"><strong>Ubicación de los parches</strong><div class="actions" style="flex:0 1 auto"><button class="secondary" id="gpsBtn" type="button">◎ Mi ubicación</button><button class="secondary" id="centerBtn" type="button">Centrar Totana</button></div></div>
+  <div class="mapwrap"><div id="map"></div><div class="crosshair" title="Centro para situar un nuevo parche"></div></div>
+  <div class="mapnote">Mueve el mapa hasta colocar la cruz sobre el parche y pulsa «Guardar en el centro del mapa». Los puntos guardados se colorean según su fase. <span id="mapStatus" aria-live="polite">Cargando ortofoto PNOA…</span></div>
+ </section>
+ <div class="side">
+  <section class="panel statsPanel section">
+   <h2>Superficie acumulada por fase</h2>
+   <div class="stats">
+    <div class="stat"><b id="total1">0,00</b><span><i class="dot" style="background:#2878b8"></i>Inspección (m²)</span></div>
+    <div class="stat"><b id="total2">0,00</b><span><i class="dot" style="background:#dc9226"></i>Preparación (m²)</span></div>
+    <div class="stat"><b id="total3">0,00</b><span><i class="dot" style="background:#248451"></i>Terminado (m²)</span></div>
+   </div>
+   <p class="hint">Cada parche se contabiliza exclusivamente en la fase que tenga asignada actualmente.</p>
+  </section>
+  <section class="panel formPanel section">
+   <h2 id="formTitle">Nuevo parche</h2>
+   <form id="patchForm">
+    <div class="field"><label for="width">Ancho (m)</label><input id="width" type="number" min="0.01" step="0.01" placeholder="Ej. 1,20" required></div>
+    <div class="field"><label for="height">Alto (m)</label><input id="height" type="number" min="0.01" step="0.01" placeholder="Ej. 2,50" required></div>
+    <div class="field"><label for="area">Superficie calculada (m²)</label><input id="area" type="text" readonly value="0,00"></div>
+    <div class="field"><label for="status">Estado</label><select id="status"><option value="1">1 · Inspección y medición</option><option value="2">2 · Preparación</option><option value="3">3 · Parche terminado</option></select></div>
+    <div class="field full"><label for="notes">Observaciones (opcional)</label><textarea id="notes" rows="2" placeholder="Calle, referencia de avería, observaciones..."></textarea></div>
+    <div class="field full"><div class="actions"><button type="submit" id="saveBtn">Guardar en el centro del mapa</button><button type="button" class="secondary" id="cancelBtn">Limpiar</button></div><div id="message" role="status"></div></div>
+   </form>
+   <p class="hint">Para modificar un registro, pulsa su punto en el mapa o «Editar» en el listado. Al guardar se actualizará su posición al centro actual del mapa.</p>
+  </section>
+  <section class="panel listPanel section">
+   <h2>Registros de parches <span id="recordCount" style="font-weight:500;color:var(--muted)">(0)</span></h2>
+   <div id="records" class="recordlist"><div class="hint">Todavía no hay parches registrados.</div></div>
+  </section>
+  <section class="panel storagePanel section">
+   <h2>Base de datos del dispositivo</h2>
+   <div class="storageinfo"><span>Almacenamiento usado por este sitio en el navegador</span><strong id="used">Calculando…</strong></div>
+   <div class="storagebar"><div id="storageFill"></div></div>
+   <div class="storageinfo"><span>Cuota disponible para el sitio</span><strong id="quota">Calculando…</strong></div>
+   <p class="hint">Los datos se guardan en este navegador y dispositivo (IndexedDB). No se sincronizan automáticamente con otros móviles. La cuota y el uso son estimaciones del navegador para este sitio/origen; no representan la capacidad física total del teléfono ni exclusivamente los datos de esta aplicación.</p>
+   <div class="actions" style="margin-top:11px"><button type="button" class="secondary" id="exportBtn">Exportar copia</button><button type="button" class="secondary" id="importBtn">Importar copia</button><input id="importFile" type="file" accept="application/json,.json" hidden></div>
+  </section>
+ </div>
+</main>
+<footer>Cartografía: Ortofotos PNOA Máxima Actualidad · IGN/CNIG. Se requiere conexión a Internet para cargar el mapa.</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(() => {
+"use strict";
+const DB_NAME="SMA_Totana_Parches_Asfalto", DB_VERSION=1, STORE="parches";
+const COLORS={1:"#2878b8",2:"#dc9226",3:"#248451"};
+const LABELS={1:"Inspección y medición",2:"Preparación",3:"Parche terminado"};
+const $=id=>document.getElementById(id);
+let db, map, markers=L.layerGroup(), records=[], editingId=null;
+const fmt=n=>Number(n||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2});
+const uid=()=> "P-"+Date.now().toString(36).toUpperCase()+"-"+Math.random().toString(36).slice(2,6).toUpperCase();
+
+function openDB(){return new Promise((resolve,reject)=>{
+ const req=indexedDB.open(DB_NAME,DB_VERSION);
+ req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE)){const s=d.createObjectStore(STORE,{keyPath:"id"});s.createIndex("status","status",{unique:false});}};
+ req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+});}
+function tx(mode,fn){return new Promise((resolve,reject)=>{const t=db.transaction(STORE,mode),s=t.objectStore(STORE);let result;try{result=fn(s)}catch(e){reject(e);return}t.oncomplete=()=>resolve(result);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error);});}
+function allRecords(){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});}
+function initMap(){
+ map=L.map("map",{zoomControl:true}).setView([37.7694,-1.5020],16);
+ // TMS oficial IGN: ortofoto PNOA Máxima Actualidad.
+ const pnoa=L.tileLayer("https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{-y}.jpeg",{minZoom:5,maxZoom:19,attribution:'© <a href="https://www.ign.es/" target="_blank" rel="noopener">IGN</a> · PNOA Máxima Actualidad',crossOrigin:true});
+ pnoa.on("tileload",()=>{$("mapStatus").textContent="Ortofoto PNOA cargada.";});
+ pnoa.on("tileerror",()=>{$("mapStatus").textContent="No se reciben teselas PNOA. Comprueba la conexión o prueba más tarde.";});
+ pnoa.addTo(map);
+ markers.addTo(map);
+}
+function markerFor(r){
+ const m=L.circleMarker([r.lat,r.lng],{radius:8,color:"#fff",weight:2,fillColor:COLORS[r.status],fillOpacity:.95});
+ m.bindPopup(`<b>${escapeHtml(r.id)}</b><br>${escapeHtml(LABELS[r.status])}<br>${fmt(r.area)} m²<br>${fmt(r.width)} × ${fmt(r.height)} m<br><button onclick="window.editPatch('${r.id}')">Editar registro</button>`);
+ m.on("click",()=>{});return m;
+}
+function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function render(){
+ markers.clearLayers();
+ records.forEach(r=>markerFor(r).addTo(markers));
+ const sums={1:0,2:0,3:0};records.forEach(r=>sums[r.status]=(sums[r.status]||0)+Number(r.area||0));
+ $("total1").textContent=fmt(sums[1]);$("total2").textContent=fmt(sums[2]);$("total3").textContent=fmt(sums[3]);
+ $("recordCount").textContent=`(${records.length})`;
+ const box=$("records");box.innerHTML="";
+ if(!records.length){box.innerHTML='<div class="hint">Todavía no hay parches registrados.</div>';return;}
+ [...records].sort((a,b)=>b.updatedAt-a.updatedAt).forEach(r=>{
+  const div=document.createElement("div");div.className="record";
+  const info=document.createElement("div");
+  info.innerHTML=`<strong>${escapeHtml(r.id)} · ${fmt(r.area)} m²</strong><small>${fmt(r.width)} × ${fmt(r.height)} m · ${escapeHtml(r.notes||"Sin observaciones")}</small>`;
+  const right=document.createElement("div");right.style.display="flex";right.style.flexDirection="column";right.style.alignItems="end";right.style.gap="5px";
+  const badge=document.createElement("span");badge.className=`status s${r.status}`;badge.textContent=`${r.status} · ${LABELS[r.status]}`;
+  const edit=document.createElement("button");edit.className="secondary";edit.textContent="Editar";edit.onclick=()=>window.editPatch(r.id);
+  right.append(badge,edit);div.append(info,right);box.append(div);
+ });
+}
+function clearForm(){editingId=null;$("patchForm").reset();$("area").value="0,00";$("formTitle").textContent="Nuevo parche";$("saveBtn").textContent="Guardar en el centro del mapa";$("message").textContent="";}
+function updateArea(){const a=Number($("width").value),b=Number($("height").value);$("area").value=fmt(a>0&&b>0?a*b:0);}
+$("width").addEventListener("input",updateArea);$("height").addEventListener("input",updateArea);
+window.editPatch=id=>{
+ const r=records.find(x=>x.id===id);if(!r)return;
+ editingId=id;$("width").value=r.width;$("height").value=r.height;$("status").value=String(r.status);$("notes").value=r.notes||"";
+ updateArea();$("formTitle").textContent="Editar "+id;$("saveBtn").textContent="Actualizar en el centro del mapa";
+ map.setView([r.lat,r.lng],Math.max(map.getZoom(),18));$("message").textContent="Registro cargado. Puedes modificar sus datos y posición.";
+ window.scrollTo({top:0,behavior:"smooth"});
+};
+$("patchForm").addEventListener("submit",async e=>{
+ e.preventDefault();const width=Number($("width").value),height=Number($("height").value),status=Number($("status").value);
+ if(!(width>0&&height>0)){alert("Introduce un ancho y un alto mayores que cero.");return;}
+ const center=map.getCenter(),old=records.find(r=>r.id===editingId);
+ const r={id:editingId||uid(),width,height,area:width*height,status,lat:center.lat,lng:center.lng,notes:$("notes").value.trim(),createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};
+ try{await tx("readwrite",s=>s.put(r));records=await allRecords();render();clearForm();$("message").textContent="Registro guardado correctamente.";}
+ catch(err){$("message").textContent="No se pudo guardar: "+err.message;}
+});
+$("cancelBtn").onclick=clearForm;
+$("centerBtn").onclick=()=>map.setView([37.7694,-1.5020],16);
+$("gpsBtn").onclick=()=>{
+ if(!navigator.geolocation){alert("Este navegador no permite geolocalización.");return;}
+ navigator.geolocation.getCurrentPosition(p=>map.setView([p.coords.latitude,p.coords.longitude],19),e=>alert("No se pudo obtener la ubicación: "+e.message),{enableHighAccuracy:true,timeout:15000});
+};
+async function storage(){
+ if(!navigator.storage?.estimate){$("used").textContent="No disponible";$("quota").textContent="No disponible";return;}
+ try{const x=await navigator.storage.estimate();const used=x.usage||0,quota=x.quota||0;
+ const mb=n=>(n/1048576).toLocaleString("es-ES",{maximumFractionDigits:2})+" MB";
+ $("used").textContent=mb(used);$("quota").textContent=mb(quota);
+ $("storageFill").style.width=(quota?Math.min(100,used/quota*100):0)+"%";
+ }catch(e){$("used").textContent="No disponible";$("quota").textContent="No disponible";}
+}
+$("exportBtn").onclick=()=>{
+ const blob=new Blob([JSON.stringify({app:"SMA Totana · Parches de asfalto",version:1,exportedAt:new Date().toISOString(),records},null,2)],{type:"application/json"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="SMA_Totana_parches_"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(a.href);
+};
+$("importBtn").onclick=()=>$("importFile").click();
+$("importFile").onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{const data=JSON.parse(await file.text());if(!Array.isArray(data.records))throw Error("El archivo no contiene una lista de registros válida.");
+  if(!confirm(`Se van a incorporar ${data.records.length} registros. Los identificadores coincidentes sustituirán los existentes. ¿Continuar?`))return;
+  for(const r of data.records){if(!r.id||!Number.isFinite(Number(r.lat))||!Number.isFinite(Number(r.lng))||![1,2,3].includes(Number(r.status)))continue;await tx("readwrite",s=>s.put({...r,status:Number(r.status),width:Number(r.width),height:Number(r.height),area:Number(r.width)*Number(r.height)}));}
+  records=await allRecords();render();await storage();alert("Importación finalizada.");
+ }catch(err){alert("No se pudo importar el archivo: "+err.message);}finally{e.target.value="";}
+};
+(async()=>{
+ try{initMap();db=await openDB();records=await allRecords();render();storage();}
+ catch(e){alert("No se pudo iniciar la base de datos local. Comprueba que el navegador permite almacenamiento del sitio. "+e.message);}
+})();
+})();
+</script>
+</body>
+</html>
